@@ -1,8 +1,4 @@
---[[
-    Pig Hub UI: loading screen, menu library, themes and configs. Loaded by Pig Hub.
-    Based on LinoriaLib by violin-suzutsuki (fork by BiggestGMG).
-    Transparency image from matas3535/SplixPrivateDrawingLibrary.
-]]
+-- Pig Hub UI (based on LinoriaLib by violin-suzutsuki and BiggestGMG)
 
 -- ===== ART =====
 local Runtime = ...
@@ -1356,12 +1352,14 @@ do
                             + game:GetService("GuiService"):GetGuiInset()
                             + Vector2.new(Inset / 2, Inset / 2)
                         local Size = Window.AbsoluteSize - Vector2.new(Inset, Inset)
+                        local View = Cam.CFrame
+                        local At = View.Position
+                        local Gap = math.max(0.001, math.max(math.abs(At.X), math.abs(At.Y), math.abs(At.Z)) / 2 ^ 17)
                         local function World(Point)
                             local Ray = Cam:ViewportPointToRay(Point.X, Point.Y)
-                            return Ray.Origin + Ray.Direction * 0.001
+                            return Ray.Origin + Ray.Direction * (Gap / Ray.Direction:Dot(View.LookVector))
                         end
                         local TopLeft, TopRight, BottomRight = World(Corner), World(Corner + Vector2.new(Size.X, 0)), World(Corner + Size)
-                        local View = Cam.CFrame
                         Acrylic.Part.CFrame = CFrame.fromMatrix((TopLeft + BottomRight) / 2, View.XVector, View.YVector, View.ZVector)
                         Acrylic.Mesh.Scale = Vector3.new((TopRight - TopLeft).Magnitude, (TopRight - BottomRight).Magnitude, 0)
                     end
