@@ -142,6 +142,7 @@ Runtime.Loader = (function()
         setStatus(text)
     end
 
+    -- ===== LOADING SCREEN: BUILD =====
     local built = pcall(function()
         local cam = workspace.CurrentCamera
         local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
@@ -677,6 +678,7 @@ Runtime.Loader = (function()
             loaded = true
         end)
 
+        -- ===== LOADING SCREEN: ANIMATION =====
         local settled, ignited, celebrated = false, false, false
         conn = Runtime:TrackConnection(RunService.RenderStepped:Connect(function(rawDt)
             if not loaded and os.clock() - started < 0.6 then return end
@@ -861,6 +863,7 @@ Runtime.Loader = (function()
         task.wait()
     end
 
+    -- ===== LOADING SCREEN: FINISH =====
     function L:Finish(showMenu, aborted)
         if self.Finished then return end
         self.Finished = true
@@ -1037,6 +1040,7 @@ do
                 UnloadCallback = nil,
             }
 
+            -- ===== LIBRARY: HELPERS =====
             local function GetPlayersString()
                 local PlayerList = Players:GetPlayers()
 
@@ -1112,6 +1116,7 @@ do
                 })
             end
 
+            -- ===== LIBRARY: GLASS AND FLAMES =====
             function Library:Glass(Inst, Transparency, Radius, Frost, NoFlame)
                 local Blurred = false
                 if Frost then
@@ -1325,6 +1330,8 @@ do
                     end
                 end
             end
+
+            -- ===== LIBRARY: BLUR BEHIND THE MENU =====
             function Library:Backdrop(Window, Open)
                 local Acrylic = Library.Acrylic
                 if not Open then
@@ -1412,6 +1419,7 @@ do
                 end
             end
 
+            -- ===== LIBRARY: LABELS, DRAGGING AND TOOLTIPS =====
             function Library:CreateLabel(Properties, IsHud)
                 local _Instance = Library:Create("TextLabel", {
                     BackgroundTransparency = 1,
@@ -1689,6 +1697,7 @@ do
                 return Color3.fromHSV(H, S, V / 1.5)
             end
 
+            -- ===== LIBRARY: THEME COLORS =====
             function Library:DeriveColors()
                 local Accent, Main = Library.AccentColor, Library.MainColor
                 local White, Ink = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
@@ -1885,6 +1894,7 @@ do
                 return Signal
             end
 
+            -- ===== LIBRARY: UNLOAD =====
             function Library:Unload()
                 if Library.Unloaded then return end
                 Library.Unloaded = true
@@ -1917,6 +1927,7 @@ do
             do
                 local Funcs = {}
 
+                -- ===== LIBRARY: COLOR PICKER =====
                 function Funcs:AddColorPicker(Idx, Info)
                     local ToggleLabel = self.TextLabel
 
@@ -2505,6 +2516,7 @@ do
                     return self
                 end
 
+                -- ===== LIBRARY: KEYBIND PICKER =====
                 function Funcs:AddKeyPicker(Idx, Info)
                     local ParentObj = self
                     local ToggleLabel = self.TextLabel
@@ -2905,6 +2917,7 @@ do
                     })
                 end
 
+                -- ===== LIBRARY: LABEL, BUTTON AND DIVIDER =====
                 function Funcs:AddLabel(Text, DoesWrap)
                     local Label = {}
 
@@ -3194,6 +3207,7 @@ do
                     Groupbox:Resize()
                 end
 
+                -- ===== LIBRARY: TEXT INPUT =====
                 function Funcs:AddInput(Idx, Info)
                     assert(Info.Text, "AddInput: Missing `Text` string.")
 
@@ -3373,6 +3387,7 @@ do
                     return Textbox
                 end
 
+                -- ===== LIBRARY: TOGGLE =====
                 function Funcs:AddToggle(Idx, Info)
                     assert(Info.Text, "AddInput: Missing `Text` string.")
 
@@ -3561,6 +3576,7 @@ do
                     return Toggle
                 end
 
+                -- ===== LIBRARY: SLIDER =====
                 function Funcs:AddSlider(Idx, Info)
                     assert(Info.Default, "AddSlider: Missing default value.")
                     assert(Info.Text, "AddSlider: Missing slider text.")
@@ -3767,6 +3783,7 @@ do
                     return Slider
                 end
 
+                -- ===== LIBRARY: DROPDOWN =====
                 function Funcs:AddDropdown(Idx, Info)
                     if Info.SpecialType == "Player" then
                         Info.Values = GetPlayersString()
@@ -4243,6 +4260,7 @@ do
                     return Dropdown
                 end
 
+                -- ===== LIBRARY: DEPENDENCY BOX =====
                 function Funcs:AddDependencyBox()
                     local Depbox = {
                         Dependencies = {},
@@ -4320,6 +4338,7 @@ do
                 BaseGroupbox.__namecall = function(Table, Key, ...) return Funcs[Key](...) end
             end
 
+            -- ===== LIBRARY: NOTIFICATION AREA AND WATERMARK =====
             do
                 Library.NotificationArea = Library:Create("Frame", {
                     BackgroundTransparency = 1,
@@ -4481,6 +4500,7 @@ do
                 Library.WatermarkText.Text = Text
             end
 
+            -- ===== LIBRARY: NOTIFICATIONS =====
             function Library:Notify(Text, Time)
                 local XSize, YSize = Library:GetTextBounds(Text, Library.Font, 14)
 
@@ -4579,6 +4599,7 @@ do
                 end)
             end
 
+            -- ===== LIBRARY: WINDOW =====
             function Library:CreateWindow(...)
                 local Arguments = { ... }
                 local Config = { AnchorPoint = Vector2.zero }
@@ -4789,6 +4810,7 @@ do
 
                 function Window:SetWindowTitle(Title) WindowLabel.Text = Title end
 
+                -- ===== LIBRARY: TABS =====
                 function Window:AddTab(Name)
                     local Tab = {
                         Groupboxes = {},
@@ -5230,6 +5252,7 @@ do
                     return Tab
                 end
 
+                -- ===== LIBRARY: OPEN AND CLOSE =====
                 local ModalElement = Library:Create("TextButton", {
                     BackgroundTransparency = 1,
                     Size = UDim2.new(0, 0, 0, 0),
