@@ -1234,6 +1234,41 @@ do
                 local H, S = Library.AccentColor:ToHSV()
                 return S < 0.4 and Library.AccentColor or Color3.fromHSV(H, math.max(S, 0.75), 1)
             end
+            local function AddCorner(Inst, Corner, Small)
+                local Shape = Small and "pill" or "corner"
+                local function Body() return Runtime.Asset("flame-" .. Shape .. (Library.MonoAccent and "-ink-1" or "-2")) or "" end
+                local function EdgeClear() return Library.MonoAccent and 0 or 1 end
+                local function Picture(Name, ZIndex, Image)
+                    return Library:Create("ImageLabel", {
+                        Name = Name,
+                        BackgroundTransparency = 1,
+                        Image = Image or "",
+                        AnchorPoint = Corner == 1 and Vector2.new(1, 0) or Vector2.new(0, 1),
+                        Rotation = Corner == 1 and 0 or 180,
+                        ZIndex = Inst.ZIndex + ZIndex,
+                        Active = false,
+                        Parent = Inst,
+                    })
+                end
+                local Edge = Picture("FlameEdge", 1, Runtime.Asset("flame-" .. Shape .. "-edge-1"))
+                local Fire = Picture("Flame", 1)
+                local Glint = Picture("Flame", 2, Runtime.Asset("glint-" .. Shape .. "-2"))
+                local Head = Picture("FlameHead", 2, Runtime.Asset("soft-glow-1"))
+                Head.AnchorPoint, Head.Visible = Vector2.new(0.5, 0.5), false
+                Head.Size = UDim2.fromOffset(Small and 40 or 72, Small and 40 or 72)
+                Library:AddToRegistry(Edge, { ImageColor3 = "AccentColor", ImageTransparency = EdgeClear })
+                Library:AddToRegistry(Fire, { ImageColor3 = FlameColor, Image = Body })
+                Library:AddToRegistry(Head, { ImageColor3 = "AccentColor" })
+                local Layers = { { Image = Edge, Pad = 12 }, { Image = Fire, Pad = 0 }, { Image = Glint, Pad = 0 } }
+                for _, Layer in ipairs(Layers) do
+                    Layer.Gradient = Library:Create("UIGradient", { Rotation = 45, Enabled = false, Parent = Layer.Image })
+                end
+                for _, Image in ipairs({ Edge, Fire, Head }) do
+                    Library.RegistryMap[Image].Flame = true
+                    Library:ApplyColors(Library.RegistryMap[Image])
+                end
+                return { Layers = Layers, Head = Head }
+            end
             function Library:AddFlame(Inst, Radius, Both)
                 local Height = Inst.AbsoluteSize.Y > 0 and Inst.AbsoluteSize.Y or (Inst.Size.Y.Scale == 0 and Inst.Size.Y.Offset or 200)
                 local Small = Height < 80
@@ -1254,42 +1289,10 @@ do
                     Parent = Inst,
                 })
                 Library:AddToRegistry(Halo, { ImageColor3 = "AccentColor" })
-                local Shape = Small and "pill" or "corner"
-                local function Body() return Runtime.Asset("flame-" .. Shape .. (Library.MonoAccent and "-ink-1" or "-2")) or "" end
-                local function EdgeClear() return Library.MonoAccent and 0 or 1 end
                 local Flame =
                     { Host = Inst, Halo = Halo, Corners = {}, Out = Small and 16 or 24, W = Small and 120 or 236, H = Small and 46 or 160 }
-                local function Picture(Name, Corner, ZIndex, Image)
-                    return Library:Create("ImageLabel", {
-                        Name = Name,
-                        BackgroundTransparency = 1,
-                        Image = Image or "",
-                        AnchorPoint = Corner == 1 and Vector2.new(1, 0) or Vector2.new(0, 1),
-                        Rotation = Corner == 1 and 0 or 180,
-                        ZIndex = Inst.ZIndex + ZIndex,
-                        Active = false,
-                        Parent = Inst,
-                    })
-                end
                 for Corner = 1, Both and 2 or 1 do
-                    local Edge = Picture("FlameEdge", Corner, 1, Runtime.Asset("flame-" .. Shape .. "-edge-1"))
-                    local Fire = Picture("Flame", Corner, 1)
-                    local Glint = Picture("Flame", Corner, 2, Runtime.Asset("glint-" .. Shape .. "-2"))
-                    local Head = Picture("FlameHead", Corner, 2, Runtime.Asset("soft-glow-1"))
-                    Head.AnchorPoint, Head.Visible = Vector2.new(0.5, 0.5), false
-                    Head.Size = UDim2.fromOffset(Small and 40 or 72, Small and 40 or 72)
-                    Library:AddToRegistry(Edge, { ImageColor3 = "AccentColor", ImageTransparency = EdgeClear })
-                    Library:AddToRegistry(Fire, { ImageColor3 = FlameColor, Image = Body })
-                    Library:AddToRegistry(Head, { ImageColor3 = "AccentColor" })
-                    local Layers = { { Image = Edge, Pad = 12 }, { Image = Fire, Pad = 0 }, { Image = Glint, Pad = 0 } }
-                    for _, Layer in ipairs(Layers) do
-                        Layer.Gradient = Library:Create("UIGradient", { Rotation = 45, Enabled = false, Parent = Layer.Image })
-                    end
-                    for _, Image in ipairs({ Edge, Fire, Head }) do
-                        Library.RegistryMap[Image].Flame = true
-                        Library:ApplyColors(Library.RegistryMap[Image])
-                    end
-                    Flame.Corners[Corner] = { Layers = Layers, Head = Head }
+                    Flame.Corners[Corner] = AddCorner(Inst, Corner, Small)
                 end
                 table.insert(Library.Flames, Flame)
                 Library:BurnFlames({ Flame }, 1)
@@ -1328,6 +1331,188 @@ do
                         Corner.Head.ImageTransparency = 0.1 + 0.9 * math.min(Front, 1) ^ 3
                         Corner.Head.Position = At * Turn <= 0 and UDim2.new(Side, At, 1 - Side, 0) or UDim2.new(Side, 0, 1 - Side, At)
                     end
+                end
+            end
+
+            -- ===== LIBRARY: KILL FLAMES =====
+            do
+                local TIME, BAND, WHITE = 1.5, 0.6, Color3.new(1, 1, 1)
+                local Run
+
+                local function Smooth(X)
+                    X = math.clamp(X, 0, 1)
+                    return X * X * (3 - 2 * X)
+                end
+                local function Negative(Color, Amount) return Color:Lerp(Color3.new(1 - Color.R, 1 - Color.G, 1 - Color.B), Amount) end
+
+                local function AddParts(Parts, Host)
+                    local Left, Width = Host.AbsolutePosition.X, math.max(Host.AbsoluteSize.X, 1)
+                    for _, Inst in ipairs(Host:GetDescendants()) do
+                        local IsGui = Inst:IsA("GuiObject")
+                        local At = IsGui and Inst or Inst.Parent
+                        if IsGui or Inst:IsA("UIStroke") and At:IsA("GuiObject") then
+                            local IsText = Inst:IsA("TextLabel") or Inst:IsA("TextButton") or Inst:IsA("TextBox")
+                            local Wide = IsText and Inst.TextXAlignment == Enum.TextXAlignment.Left and Inst.TextBounds.X or At.AbsoluteSize.X
+                            local X = math.clamp((At.AbsolutePosition.X + Wide / 2 - Left) / Width, 0, 1)
+                            local function Add(Property)
+                                table.insert(Parts, { Inst = Inst, Property = Property, X = X, Base = Inst[Property], Last = Inst[Property] })
+                            end
+                            if not IsGui then
+                                Add("Color")
+                            else
+                                if Inst.BackgroundTransparency < 1 then Add("BackgroundColor3") end
+                                if IsText then Add("TextColor3") end
+                                if Inst:IsA("ImageLabel") and Library.RegistryMap[Inst] then Add("ImageColor3") end
+                            end
+                        end
+                    end
+                end
+
+                local function AddRing(Parts, Flame)
+                    local Small = Flame.Host.Size.Y.Offset < 80
+                    local W, H, Out = Small and 120 or 236, Small and 46 or 160, Small and 16 or 24
+                    local Ring = { { Corner = Flame.Corners[1], Side = Vector2.new(1, 0), W = Flame.W, H = Flame.H, Out = Flame.Out } }
+                    for _, Side in ipairs({ Vector2.new(1, 1), Vector2.new(0, 1), Vector2.new(0, 0) }) do
+                        local Corner = AddCorner(Flame.Host, Side.X == 1 and 1 or 2, Small)
+                        for _, Layer in ipairs(Corner.Layers) do
+                            Layer.Image.AnchorPoint = Side
+                            if Side.X == Side.Y then
+                                local Pixels = Vector2.new(W + Layer.Pad * 2, H + Layer.Pad * 2) * 2
+                                Layer.Image.ImageRectOffset = Vector2.new(0, Pixels.Y)
+                                Layer.Image.ImageRectSize = Vector2.new(Pixels.X, -Pixels.Y)
+                                Layer.Gradient.Rotation = 135
+                            end
+                            if Library.RegistryMap[Layer.Image] then
+                                local Color = Layer.Image.ImageColor3
+                                table.insert(Parts, { Inst = Layer.Image, Property = "ImageColor3", X = Side.X, Base = Color, Last = Color })
+                            end
+                        end
+                        table.insert(Ring, { Corner = Corner, Side = Side, W = W, H = H, Out = Out })
+                    end
+                    for _, Piece in ipairs(Ring) do
+                        for _, Layer in ipairs(Piece.Corner.Layers) do
+                            Layer.Gradient.Enabled = true
+                        end
+                    end
+                    return Ring
+                end
+
+                local function PoseRing(Panel, Ease)
+                    local Flame, Host = Panel.Flame, Panel.Flame.Host
+                    local W, H = Host.Size.X.Offset, Host.Size.Y.Offset
+                    local Lap, Soft = 2 * (W + H), Flame.W / 4
+                    local Front = (Lap + Flame.H + Soft) * Ease
+                    local Tail = (Lap + Flame.W + 2 * Soft) * Ease ^ 2 - Flame.W - Soft
+                    local Corners = { 0, H, H + W, 2 * H + W }
+                    for Index, Piece in ipairs(Panel.Ring) do
+                        local Side = Piece.Side
+                        local Scale = Index == 1 and 1 or math.min(1.4, W / (Piece.W - Piece.Out), H / (Piece.H - Piece.Out))
+                        for _, Layer in ipairs(Piece.Corner.Layers) do
+                            local Wide, High = (Piece.W + Layer.Pad * 2) * Scale, (Piece.H + Layer.Pad * 2) * Scale
+                            local Out = (Piece.Out + Layer.Pad) * Scale
+                            local Start = Corners[Index] - (Side.X == Side.Y and High or Wide)
+                            local Keys, Lit = {}, false
+                            for Step = 0, 11 do
+                                local At = Start + (Wide + High) * Step / 11
+                                local Behind = math.clamp((At - Tail) / Soft, 0, 1)
+                                local Shown = Index == 1 and math.max(Behind, math.clamp((Front - Lap - At) / Soft, 0, 1))
+                                    or math.min(Behind, math.clamp((Front - At) / Soft, 0, 1))
+                                Lit = Lit or Shown > 0
+                                Keys[Step + 1] = NumberSequenceKeypoint.new(Step / 11, 1 - Shown)
+                            end
+                            Layer.Image.Visible = Lit
+                            Layer.Image.Position = UDim2.new(Side.X, (Side.X * 2 - 1) * Out, Side.Y, (Side.Y * 2 - 1) * Out)
+                            Layer.Image.Size = UDim2.fromOffset(Wide, High)
+                            Layer.Gradient.Transparency = NumberSequence.new(Keys)
+                        end
+                    end
+                    local At, Head = math.clamp(Front - Soft / 2, 0, Lap), Flame.Corners[1].Head
+                    Head.Visible = true
+                    Head.ImageTransparency = 1 - 0.9 * math.sin(math.pi * Ease)
+                    Head.Position = At < H and UDim2.fromOffset(W, At)
+                        or At < H + W and UDim2.fromOffset(W + H - At, H)
+                        or At < 2 * H + W and UDim2.fromOffset(0, 2 * H + W - At)
+                        or UDim2.fromOffset(At - 2 * H - W, 0)
+                    Flame.Halo.ImageTransparency = 0.35 - 0.3 * math.sin(math.pi * Ease)
+                end
+
+                local function PoseColors(This, Time)
+                    local Go, Back = Smooth(Time / 0.45), Smooth((Time - 0.6) / 0.4)
+                    local function Amount(X)
+                        return math.clamp((Go * (1 + BAND) - 1 + X) / BAND, 0, 1) * (1 - math.clamp((Back * (1 + BAND) - X) / BAND, 0, 1))
+                    end
+                    for _, Part in ipairs(This.Parts) do
+                        local Now = Part.Inst[Part.Property]
+                        if Now ~= Part.Last then Part.Base = Now end
+                        Part.Inst[Part.Property] = Negative(Part.Base, Amount(Part.X))
+                        Part.Last = Part.Inst[Part.Property]
+                    end
+                    for _, Panel in ipairs(This.Panels) do
+                        local Keys = {}
+                        for Step = 0, 7 do
+                            Keys[Step + 1] = ColorSequenceKeypoint.new(Step / 7, Negative(Panel.Base, Amount(Step / 7)))
+                        end
+                        Panel.Sweep.Color = ColorSequence.new(Keys)
+                    end
+                end
+
+                function Library:EndKillFlames()
+                    local This = Run
+                    if not This then return end
+                    Run = nil
+                    for _, Part in ipairs(This.Parts) do
+                        if Part.Inst[Part.Property] == Part.Last then Part.Inst[Part.Property] = Part.Base end
+                    end
+                    for _, Panel in ipairs(This.Panels) do
+                        Panel.Sweep:Destroy()
+                        Panel.Flame.Host.BackgroundColor3 = Panel.Base
+                        for Index, Piece in ipairs(Panel.Ring) do
+                            for _, Layer in ipairs(Piece.Corner.Layers) do
+                                Layer.Image.Visible = true
+                                if Index > 1 then
+                                    Library:RemoveFromRegistry(Layer.Image)
+                                    Layer.Image:Destroy()
+                                end
+                            end
+                            if Index > 1 then
+                                Library:RemoveFromRegistry(Piece.Corner.Head)
+                                Piece.Corner.Head:Destroy()
+                            end
+                        end
+                        Library:BurnFlames({ Panel.Flame }, 1)
+                    end
+                end
+
+                function Library:KillFlames()
+                    Library:EndKillFlames()
+                    if Library.FadeToken or Library.Unloaded then return end
+                    local This = { Parts = {}, Panels = {} }
+                    for _, Flame in ipairs(Library.Flames) do
+                        local Host = Flame.Host
+                        if #Flame.Corners == 1 and Host.Parent and Host.Visible then
+                            AddParts(This.Parts, Host)
+                            local Panel = { Flame = Flame, Base = Host.BackgroundColor3, Ring = AddRing(This.Parts, Flame) }
+                            Panel.Sweep = Library:Create("UIGradient", { Name = "KillSweep", Parent = Host })
+                            Host.BackgroundColor3 = WHITE
+                            table.insert(This.Panels, Panel)
+                        end
+                    end
+                    Run = This
+                    task.spawn(function()
+                        local Time = 0
+                        while Run == This and not Library.Unloaded do
+                            if Time >= TIME then
+                                Library:EndKillFlames()
+                                return
+                            end
+                            local Ease = TweenService:GetValue(Time / TIME, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+                            for _, Panel in ipairs(This.Panels) do
+                                PoseRing(Panel, Ease)
+                            end
+                            PoseColors(This, Time / TIME)
+                            Time += RenderStepped:Wait()
+                        end
+                    end)
                 end
             end
 
@@ -1779,6 +1964,7 @@ do
             end
 
             function Library:UpdateColorsUsingRegistry()
+                Library:EndKillFlames()
                 Library.FadeToken = nil
                 for Idx, Object in next, Library.Registry do
                     Library:ApplyColors(Object)
@@ -1786,6 +1972,7 @@ do
             end
 
             function Library:FadeColors()
+                Library:EndKillFlames()
                 local Token, Restarted = {}, Library.FadeToken ~= nil
                 Library.FadeToken = Token
                 local Shown = {}
